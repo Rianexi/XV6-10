@@ -13,6 +13,10 @@
 
 static int loadseg(pde_t *, uint64, struct inode *, uint, uint);
 
+// Every script keeps its interpreter line alive until argv is copied out.
+_Static_assert(SHEBANG_DEFAULT <= PGSIZE / MAXPATH,
+               "shebang storage fits in a page");
+
 static int
 shebangspace(char c)
 {
@@ -73,8 +77,7 @@ int
 kexec(char *path, char **argv)
 {
   char *s, *last;
-  char *file = path, *scriptargv[MAXARG];
-  char line[MAXPATH];
+  char *file = path, *lines = 0, *scriptargv[MAXARG];
   int i, off;
   int nargs = 0;
   uint64 argc, sz = 0, sp, ustack[MAXARG], stackbase;
@@ -84,7 +87,7 @@ kexec(char *path, char **argv)
   pagetable_t pagetable = 0, oldpagetable;
   struct proc *p = myproc();
 
-  for (;;) {
+  for (int depth = 0;; depth++) {
     begin_op();
 
     if ((ip = namei(file)) == 0) {
@@ -103,14 +106,18 @@ kexec(char *path, char **argv)
       break;
     }
 
-    if (file != path)
+    if (depth >= SHEBANG_DEFAULT)
       goto bad;
-    while (argv[nargs])
-      nargs++;
-    memmove(scriptargv, argv, (nargs + 1) * sizeof(*argv));
-    argv = scriptargv;
+    if (lines == 0) {
+      if ((lines = kalloc()) == 0)
+        goto bad;
+      while (argv[nargs])
+        nargs++;
+      memmove(scriptargv, argv, (nargs + 1) * sizeof(*argv));
+      argv = scriptargv;
+    }
     char *option = 0;
-    char *interp = shebanginterp(ip, line, &option);
+    char *interp = shebanginterp(ip, lines + depth * MAXPATH, &option);
     if (interp == 0)
       goto bad;
 
@@ -124,6 +131,7 @@ kexec(char *path, char **argv)
     if (option)
       argv[1] = option;
     argv[prefix - 1] = file;
+    nargs = prefix + tail;
     file = interp;
 
     iunlockput(ip);
@@ -194,6 +202,8 @@ kexec(char *path, char **argv)
   if (copyout(pagetable, sz, sp, (char *)ustack, (argc + 1) * sizeof(uint64)) <
       0)
     goto bad;
+  if (lines)
+    kfree(lines);
 
   // a0 and a1 contain arguments to user main(argc, argv)
   // argc is returned via the system call return
@@ -223,6 +233,8 @@ bad:
     iunlockput(ip);
     end_op();
   }
+  if (lines)
+    kfree(lines);
   return -1;
 }
 

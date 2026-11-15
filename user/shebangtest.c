@@ -47,6 +47,11 @@ main(void)
     char *contents;
   } files[] = {
     {"sb1", "#! \t/echo\t-a b \t\r\nignored\n"},
+    {"sb2", "#!/sb1 x\n"},
+    {"sb3", "#!/sb2\n"},
+    {"sb4", "#!/sb3\n"},
+    {"sb5", "#!/sb4\n"},
+    {"sbcycle", "#!/sbcycle\n"},
     {"sbmissing", "#!/sbnointerp\n"},
     {"sbbad", "#! \t\n"},
     {"sblong", longline},
@@ -71,6 +76,9 @@ main(void)
   shebangrun("sbeof", empty, "sbeof\n");
   shebangrun("sbgrep", empty, "a b\n");
   shebangrun("sb1", args, "-a b sb1 tail\n");
+  shebangrun("sb4", args, "-a b /sb1 x /sb2 /sb3 sb4 tail\n");
+  shebangrun("sb5", args, 0);
+  shebangrun("sbcycle", args, 0);
   shebangrun("sbmissing", args, 0);
   shebangrun("sbbad", args, 0);
   shebangrun("sblong", args, 0);
