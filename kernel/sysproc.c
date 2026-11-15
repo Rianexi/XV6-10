@@ -29,6 +29,18 @@ sys_fork(void)
 }
 
 uint64
+sys_shebanglimit(void)
+{
+  int depth;
+
+  argint(0, &depth);
+  if (depth < 0 || depth > SHEBANG_MAX)
+    return -1;
+  myproc()->shebang_depth = depth;
+  return 0;
+}
+
+uint64
 sys_wait(void)
 {
   uint64 p;

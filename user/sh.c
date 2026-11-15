@@ -148,10 +148,27 @@ getcmd(int fd, char *buf, int nbuf)
   return 0;
 }
 
+static int
+setdepth(const char *s)
+{
+  int depth = 0;
+  if (*s == 0)
+    return -1;
+  for (; *s; s++) {
+    if (*s < '0' || *s > '9')
+      return -1;
+    depth = depth * 10 + (*s - '0');
+    if (depth > SHEBANG_MAX)
+      return -1;
+  }
+  return shebanglimit(depth);
+}
+
 int
 main(int argc, char **argv)
 {
   static char buf[MAXPATH + 1];
+  const char depthvar[] = "export SHEBANG_MAX_DEPTH=";
   int fd;
 
   // Ensure that three file descriptors are open.
@@ -179,6 +196,10 @@ main(int argc, char **argv)
       // Chdir must be called by the parent, not the child.
       if (chdir(cmd + 3) < 0)
         fprintf(2, "cannot cd %s\n", cmd + 3);
+    } else if (strlen(cmd) >= sizeof(depthvar) - 1 &&
+               memcmp(cmd, depthvar, sizeof(depthvar) - 1) == 0) {
+      if (setdepth(cmd + sizeof(depthvar) - 1) < 0)
+        fprintf(2, "SHEBANG_MAX_DEPTH must be between 0 and %d\n", SHEBANG_MAX);
     } else {
       if (fork1() == 0) {
         if (input != 0)

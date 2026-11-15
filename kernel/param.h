@@ -14,3 +14,4 @@
 #define USERSTACK   1                 // user stack pages
 
 #define SHEBANG_DEFAULT 4
+#define SHEBANG_MAX     (MAXARG - 2) // each script adds at least one argument

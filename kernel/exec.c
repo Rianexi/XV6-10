@@ -14,7 +14,7 @@
 static int loadseg(pde_t *, uint64, struct inode *, uint, uint);
 
 // Every script keeps its interpreter line alive until argv is copied out.
-_Static_assert(SHEBANG_DEFAULT <= PGSIZE / MAXPATH,
+_Static_assert(SHEBANG_MAX <= PGSIZE / MAXPATH,
                "shebang storage fits in a page");
 
 static int
@@ -106,7 +106,7 @@ kexec(char *path, char **argv)
       break;
     }
 
-    if (depth >= SHEBANG_DEFAULT)
+    if (depth >= p->shebang_depth)
       goto bad;
     if (lines == 0) {
       if ((lines = kalloc()) == 0)

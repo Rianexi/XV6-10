@@ -57,7 +57,8 @@ main(void)
     {"sblong", longline},
     {"sbeof", "#!/echo"},
     {"sbgrep", "#!/grep ^a b$\na b\na c\n"},
-    {"sbcmd", "#!/sh\necho shell-script\n"},
+    {"sbcmd", "#!/sh\nexport SHEBANG_MAX_DEPTH=5\n/sh sbcmd2\n"},
+    {"sbcmd2", "./sb5 tail\n"},
   };
   char *args[] = {"discard", "tail", 0};
   char *empty[] = {0};
@@ -86,7 +87,19 @@ main(void)
     full[i] = "arg";
   full[MAXARG - 1] = 0;
   shebangrun("sb1", full, 0);
-  shebangrun("sbcmd", args, "shell-script\n");
+  shebangrun("sbcmd", args, "-a b /sb1 x /sb2 /sb3 /sb4 ./sb5 tail\n");
+
+  if (shebanglimit(1) < 0 || shebanglimit(-1) != -1 ||
+      shebanglimit(SHEBANG_MAX + 1) != -1) {
+    fprintf(2, "shebang: could not set limit\n");
+    exit(1);
+  }
+  shebangrun("sb1", args, "-a b sb1 tail\n");
+  shebangrun("sb2", args, 0);
+  if (shebanglimit(0) < 0)
+    exit(1);
+  shebangrun("sb1", args, 0);
+  shebangrun("echo", args, "tail\n");
 
   for (int i = 0; i < sizeof(files) / sizeof(files[0]); i++)
     unlink(files[i].path);
