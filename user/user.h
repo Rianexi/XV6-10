@@ -33,6 +33,7 @@ void *memmove(void *, const void *, int);
 char *strchr(const char *, char c);
 int strcmp(const char *, const char *);
 char *gets(char *, int max);
+char *getsfd(int, char *, int max);
 uint strlen(const char *);
 void *memset(void *, int, uint);
 int atoi(const char *);

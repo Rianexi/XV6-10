@@ -6,8 +6,53 @@
 #include "proc.h"
 #include "defs.h"
 #include "elf.h"
+#include "stat.h"
+#include "fs.h"
+#include "sleeplock.h"
+#include "file.h"
 
 static int loadseg(pde_t *, uint64, struct inode *, uint, uint);
+
+static int
+shebangspace(char c)
+{
+  return c == ' ' || c == '\t';
+}
+
+static char *
+shebanginterp(struct inode *ip, char *line, char **option)
+{
+  int n = readi(ip, 0, (uint64)line, 0, MAXPATH);
+  int end = 2;
+  while (end < n && line[end] != '\n') {
+    if (line[end] == '\0')
+      return 0;
+    end++;
+  }
+  if (n < 2 || end == MAXPATH)
+    return 0;
+  if (end > 2 && line[end - 1] == '\r')
+    end--;
+  while (end > 2 && shebangspace(line[end - 1]))
+    end--;
+  line[end] = '\0';
+
+  char *interp = line + 2;
+  while (shebangspace(*interp))
+    interp++;
+  if (*interp == '\0')
+    return 0;
+  char *p = interp;
+  while (*p && !shebangspace(*p))
+    p++;
+  if (*p) {
+    *p++ = '\0';
+    while (shebangspace(*p))
+      p++;
+    *option = p;
+  }
+  return interp;
+}
 
 // map ELF permissions to PTE permission bits.
 int
@@ -28,7 +73,10 @@ int
 kexec(char *path, char **argv)
 {
   char *s, *last;
+  char *file = path, *scriptargv[MAXARG];
+  char line[MAXPATH];
   int i, off;
+  int nargs = 0;
   uint64 argc, sz = 0, sp, ustack[MAXARG], stackbase;
   struct elfhdr elf;
   struct inode *ip;
@@ -36,22 +84,51 @@ kexec(char *path, char **argv)
   pagetable_t pagetable = 0, oldpagetable;
   struct proc *p = myproc();
 
-  begin_op();
+  for (;;) {
+    begin_op();
 
-  // Open the executable file.
-  if ((ip = namei(path)) == 0) {
+    if ((ip = namei(file)) == 0) {
+      end_op();
+      goto bad;
+    }
+    ilock(ip);
+    if (ip->type != T_FILE)
+      goto bad;
+
+    int n = readi(ip, 0, (uint64)&elf, 0, sizeof(elf));
+    char *header = (char *)&elf;
+    if (n < 2 || header[0] != '#' || header[1] != '!') {
+      if (n != sizeof(elf) || elf.magic != ELF_MAGIC)
+        goto bad;
+      break;
+    }
+
+    if (file != path)
+      goto bad;
+    while (argv[nargs])
+      nargs++;
+    memmove(scriptargv, argv, (nargs + 1) * sizeof(*argv));
+    argv = scriptargv;
+    char *option = 0;
+    char *interp = shebanginterp(ip, line, &option);
+    if (interp == 0)
+      goto bad;
+
+    // Replace argv[0] with the interpreter, its option, and the script path.
+    int tail = nargs ? nargs - 1 : 0;
+    int prefix = option ? 3 : 2;
+    if (prefix + tail >= MAXARG)
+      goto bad;
+    memmove(argv + prefix, argv + (nargs != 0), (tail + 1) * sizeof(*argv));
+    argv[0] = interp;
+    if (option)
+      argv[1] = option;
+    argv[prefix - 1] = file;
+    file = interp;
+
+    iunlockput(ip);
     end_op();
-    return -1;
   }
-  ilock(ip);
-
-  // Read the ELF header.
-  if (readi(ip, 0, (uint64)&elf, 0, sizeof(elf)) != sizeof(elf))
-    goto bad;
-
-  // Is this really an ELF file?
-  if (elf.magic != ELF_MAGIC)
-    goto bad;
 
   if ((pagetable = proc_pagetable(p)) == 0)
     goto bad;

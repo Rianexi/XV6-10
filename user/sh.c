@@ -3,6 +3,7 @@
 #include "kernel/types.h"
 #include "user/user.h"
 #include "kernel/fcntl.h"
+#include "kernel/param.h"
 
 // Parsed command representation
 #define EXEC  1
@@ -132,20 +133,25 @@ runcmd(struct cmd *cmd)
 }
 
 int
-getcmd(char *buf, int nbuf)
+getcmd(int fd, char *buf, int nbuf)
 {
-  write(2, "$ ", 2);
-  memset(buf, 0, nbuf);
-  gets(buf, nbuf);
+  if (fd == 0)
+    write(2, "$ ", 2);
+  getsfd(fd, buf, nbuf);
   if (buf[0] == 0) // EOF
     return -1;
+  char *end = strchr(buf, '\n');
+  if (end == 0)
+    end = strchr(buf, '\r');
+  if (end)
+    *end = 0;
   return 0;
 }
 
 int
-main(void)
+main(int argc, char **argv)
 {
-  static char buf[100];
+  static char buf[MAXPATH + 1];
   int fd;
 
   // Ensure that three file descriptors are open.
@@ -156,21 +162,29 @@ main(void)
     }
   }
 
+  int input = 0;
+  if (argc > 1 && (input = open(argv[1], O_RDONLY)) < 0) {
+    fprintf(2, "cannot open %s\n", argv[1]);
+    exit(1);
+  }
+
   // Read and run input commands.
-  while (getcmd(buf, sizeof(buf)) >= 0) {
+  while (getcmd(input, buf, sizeof(buf)) >= 0) {
     char *cmd = buf;
     while (*cmd == ' ' || *cmd == '\t')
       cmd++;
-    if (*cmd == '\n') // is a blank command
+    if (*cmd == 0 || *cmd == '#')
       continue;
     if (cmd[0] == 'c' && cmd[1] == 'd' && cmd[2] == ' ') {
       // Chdir must be called by the parent, not the child.
-      cmd[strlen(cmd) - 1] = 0; // chop \n
       if (chdir(cmd + 3) < 0)
         fprintf(2, "cannot cd %s\n", cmd + 3);
     } else {
-      if (fork1() == 0)
+      if (fork1() == 0) {
+        if (input != 0)
+          close(input);
         runcmd(parsecmd(cmd));
+      }
       wait(0);
     }
   }

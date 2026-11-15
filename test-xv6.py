@@ -207,6 +207,12 @@ def test_usertests(test=""):
     q.monitor('^ALL TESTS PASSED', progress='test', timeout=timeout)
     q.stop()
 
+def test_shebang():
+    q = QEMU(True)
+    q.cmd("shebangtest\n")
+    q.monitor(r'^SHEBANG TESTS PASSED$', timeout=30)
+    q.stop()
+
 def main():
     print(args)
     rex = r'%s' % args.testrex

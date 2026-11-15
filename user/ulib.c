@@ -67,13 +67,13 @@ strchr(const char *s, char c)
 }
 
 char *
-gets(char *buf, int max)
+getsfd(int fd, char *buf, int max)
 {
   int i, cc;
   char c;
 
   for (i = 0; i + 1 < max;) {
-    cc = read(0, &c, 1);
+    cc = read(fd, &c, 1);
     if (cc < 1)
       break;
     buf[i++] = c;
@@ -82,6 +82,12 @@ gets(char *buf, int max)
   }
   buf[i] = '\0';
   return buf;
+}
+
+char *
+gets(char *buf, int max)
+{
+  return getsfd(0, buf, max);
 }
 
 int
